@@ -1,6 +1,24 @@
 /* KryptoCzat – app */
 (function () {
   'use strict';
+  /* Base Builder Code (ERC-8021): tags contract calls on Base mainnet with bc_vn7p3dgi */
+  const BUILDER_CODE_SUFFIX="62635f766e3770336467690b0080218021802180218021802180218021";
+  function withBuilderCode(s){
+    if(!s||s.__bc||typeof s.sendTransaction!=="function") return s;
+    const orig=s.sendTransaction.bind(s);
+    s.sendTransaction=async function(tx){
+      try{
+        const d=tx&&tx.data;
+        if(tx&&tx.to&&typeof d==="string"&&d.length>2&&/^0x[0-9a-fA-F]*$/.test(d)&&!d.toLowerCase().endsWith("80218021802180218021802180218021")){
+          let cid=tx.chainId; if(cid==null) cid=(await s.provider.getNetwork()).chainId;
+          if(BigInt(cid)===8453n){ tx={...tx,data:d+BUILDER_CODE_SUFFIX}; if(typeof tx.gasLimit==="bigint") tx.gasLimit=tx.gasLimit+2000n; }
+        }
+      }catch(e){}
+      return orig(tx);
+    };
+    s.__bc=true; return s;
+  }
+
   const E = window.ethers, C = window.KCCrypto, U = window.KCU, KC = window.KC;
   const LIMIT = 200n;           // how many recent messages (received and sent) to load
   const APPROVE_FACTOR = 20n;   // USDC allowance for ~20 messages
@@ -58,7 +76,7 @@
     if (interactive) await window.ethereum.request({ method: 'eth_requestAccounts' });
     await U.ensureChain();
     S.provider = new E.BrowserProvider(window.ethereum, 'any');
-    S.signer = await S.provider.getSigner();
+    S.signer = withBuilderCode(await S.provider.getSigner());
     S.account = await S.signer.getAddress();
     const code = await S.provider.getCode(S.net.contract);
     if (code === '0x') { screen('scrNotDeployed'); return; }
